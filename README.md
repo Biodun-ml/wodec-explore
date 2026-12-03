@@ -12,4 +12,7 @@ Built by `tools/wodec_public_demo_export.py` in the Trameter_creators repository
 - Wikidata (CC0): descriptions and Wikidata ids
 - US Census Bureau (public domain): ZIP code areas (ZCTAs) and Census codes; USGS GNIS ids
 - OurAirports (public domain): airports
+- GeoNames (CC BY 4.0): train and metro stations
+- Public transport timetables (GTFS), found through the Mobility Database: only feeds under a standard open licence
+  (CC BY, CC0, Etalab 2.0, OGL v3, ODC-BY); every publisher and its licence is listed in `data/meta.json` and on the page
 - Map tiles © OpenStreetMap contributors

@@ -8,6 +8,8 @@
   // the shard of a folded key: its first two characters, one outside a-z/0-9 written as x + its code point in hex (as the export)
   const key2 = (k) => [...(k + "__")].slice(0, 2).map((ch) => (/[a-z0-9_]/.test(ch) ? ch : "x" + ch.codePointAt(0).toString(16))).join("");
   const fmt = (n) => Number(n).toLocaleString("en-US");
+  const dist = (k) => (k < 1 ? `${Math.max(10, Math.round(k * 100) * 10)} m` : `${k < 10 ? k.toFixed(1) : Math.round(k)} km`);
+  let transit = [];   // timetable publishers [name, feed id, licence link], from meta.json; cards name theirs by number
   // a country-code badge (flag emoji do not show on Windows)
   const flag = (cc) => `<span class="cc">${cc && /^[A-Z]{2}$/.test(cc) ? cc : "··"}</span>`;
   const TYPE_RANK = { city: 0, town: 1, region: 2, islands: 3, island: 4, village: 5, neighbourhood: 6, hamlet: 7, place: 8 };
@@ -169,12 +171,20 @@
     } else if (c.zp) {
       secs.push(`<div class="panel sec"><h3>ZIP code</h3><div class="chips"><span class="chip go mono main" data-zip="${esc(c.zp)}">${esc(c.zp)}</span></div><p class="note">The ZIP code area this place's point lies in.</p></div>`);
     }
-    if (c.air) {
-      const rows = [];
-      if (c.air.group) rows.push(`<li><span><span class="chip go mono" data-code="${esc(c.air.group[0])}">${esc(c.air.group[0])}</span> all ${esc(c.n)} airports</span><span class="meta">${esc(c.air.group[1])}</span></li>`);
-      (c.air.serves || []).forEach(([iata, icao, name, km]) => rows.push(`<li><span><span class="chip go mono" data-code="${esc(iata)}">${esc(iata)}</span> ${esc(name)}</span><span class="meta">${km} km</span></li>`));
-      if (c.air.near && !(c.air.serves || []).some((s) => s[0] === c.air.near[0])) rows.push(`<li><span><span class="chip mono">${esc(c.air.near[0])}</span> ${esc(c.air.near[1])}</span><span class="meta">nearest · ${c.air.near[2]} km</span></li>`);
-      if (rows.length) secs.push(`<div class="panel sec"><h3>Airports</h3><ul class="list">${rows.join("")}</ul></div>`);
+    if (c.air || c.go) {
+      const rows = [], air = c.air || {}, g = c.go || {};
+      const apChip = (iata) => `<span class="chip go mono" data-code="${esc(iata)}">${esc(iata)}</span>`;
+      if (air.group) rows.push(`<li><span>${apChip(air.group[0])} all ${esc(c.n)} airports</span><span class="meta">${esc(air.group[1])}</span></li>`);
+      (air.serves || []).forEach(([iata, icao, name, km]) => rows.push(`<li><span>${apChip(iata)} ${esc(name)}</span><span class="meta">${km} km</span></li>`));
+      if (g.ap && !(air.serves || []).some((s) => s[0] === g.ap[0])) rows.push(`<li><span>${apChip(g.ap[0])} ${esc(g.ap[1])}${g.ap[3] ? ` <small class="sub">in ${esc(g.ap[3])}</small>` : ""}</span><span class="meta">nearest with flights · ${dist(g.ap[2])}</span></li>`);
+      if (g.own) rows.push(`<li><span><span class="chip mono">${esc(g.own[0])}</span> ${esc(g.own[1])}</span><span class="meta">nearest in ${esc(c.c)}${g.own[3] ? "" : ", no scheduled flights"} · ${dist(g.own[2])}</span></li>`);
+      if (g.rail) rows.push(`<li><span>${esc(g.rail[0])}<small class="sub">nearest train or metro station</small></span><span class="meta">${dist(g.rail[1])}</span></li>`);
+      if (g.stop) {
+        const [nm, km, fi, n1] = g.stop, pub = (transit[fi] || [])[0];
+        rows.push(`<li><span>${n1 ? `${fmt(n1)} bus, tram or train stop${n1 > 1 ? "s" : ""} within 1 km` : esc(nm)}<small class="sub">${n1 ? `nearest: ${esc(nm)}` : "nearest bus, tram or train stop"}${pub ? ` · timetable from ${esc(pub)}` : ""}</small></span><span class="meta">${dist(km)}</span></li>`);
+      }
+      if (rows.length) secs.push(`<div class="panel sec"><h3>Getting there</h3><ul class="list">${rows.join("")}</ul>
+        <p class="note">Straight-line distances from the place's point. Stations from GeoNames, which does not list every station. ${g.stop ? "" : "No bus, tram or train stops here in the open timetables we use; we hold those for some countries only. "}Sources under “Sources and credits” below.</p></div>`);
     }
     if (c.alt) {
       secs.push(`<div class="panel sec"><h3>Also known as</h3><div class="chips">${c.alt.map(([n, lang, hist]) =>
@@ -296,7 +306,9 @@
   getJSON("data/meta.json").then((m) => {
     if (!m) return;
     $("#metaPlaces").textContent = fmt(m.places);
-    $("#credits").innerHTML = m.credits.map((c) => `<li>${esc(c)}</li>`).join("");
-  });
-  route();
+    $("#credits").innerHTML = m.credits.map((c) => `<li>${esc(c)}</li>`).join("") +
+      (m.transit && m.transit.length ? `<li><details><summary>The ${m.transit.length} timetable publishers and their licences</summary><ul class="transit">${m.transit.map(([n, id, url]) =>
+        `<li>${esc(n)} <small>(${esc(id)})</small>${/^https?:\/\//i.test(url) ? ` · <a href="${esc(url)}" target="_blank" rel="noopener">licence</a>` : ""}</li>`).join("")}</ul></details></li>` : "");
+    transit = m.transit || [];
+  }).then(route);
 })();
