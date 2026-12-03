@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WODEC Explorer</title>
+<meta name="description" content="Every place on Earth, one code. Explore Trameter's WODEC place codes.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%230f766e'/%3E%3Cpath d='M16 7a7 7 0 0 0-7 7c0 5.2 7 11 7 11s7-5.8 7-11a7 7 0 0 0-7-7zm0 9.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z' fill='white'/%3E%3C/svg%3E">
+</head>
+<body>
+<div class="page" id="page">
+  <header class="top">
+    <a class="brand" href="./" aria-label="WODEC Explorer home">
+      <span class="logo" aria-hidden="true"></span>
+      <span class="brand-name">WODEC</span>
+      <span class="brand-sub">Explorer</span>
+    </a>
+    <button class="theme" id="theme" type="button" aria-label="Switch light or dark">◐</button>
+  </header>
+
+  <main>
+    <section class="hero" id="hero">
+      <h1 class="hero-title">Every place on Earth.<br><span>One code.</span></h1>
+      <div class="search" id="search" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-owns="suggest">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input id="q" type="search" placeholder="Enter a location" autocomplete="off" spellcheck="false" aria-label="Enter a location" aria-controls="suggest">
+        <ul class="suggest" id="suggest" role="listbox" hidden></ul>
+      </div>
+      <p class="hero-note" id="heroNote"></p>
+    </section>
+
+    <section class="result" id="result" hidden aria-live="polite"></section>
+  </main>
+
+  <footer class="foot">
+    <p>A demo of <strong>WODEC</strong>, Trameter's place codes. It holds the <span id="metaPlaces">151,000</span> best-known places; the full list has 7.4 million.</p>
+    <details class="credits">
+      <summary>Sources and credits</summary>
+      <ul id="credits"></ul>
+      <p>Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>. ZIP code areas are the US Census Bureau's ZCTAs, close to but not the same as the Postal Service's own ZIP codes.</p>
+    </details>
+  </footer>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
