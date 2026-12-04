@@ -216,3 +216,54 @@ h2.place { font-size: clamp(30px, 4.4vw, 44px); line-height: 1.08; letter-spacin
 .ladder li.here::before { border-color: var(--accent); }
 .mono { font-family: var(--mono); }
 @media (max-width: 520px) { .ladder li { padding-left: calc(var(--i) * 14px + 16px); } .ladder li::before { left: calc((var(--i) - 1) * 14px + 4px); width: 10px; } .ladder .rung { left: calc(var(--i) * 14px); } }
+
+/* getting here from nearby places: compass + route list, in sync (4 Dec) */
+:root { --bus: #b45309; --bus-soft: #fdf0e1; --ferry: #2563eb; --ferry-soft: #e7efff; --none: #a3a9b0; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bus: #fbbf24; --bus-soft: #2a2210; --ferry: #60a5fa; --ferry-soft: #122038; --none: #4b5560; } }
+:root[data-theme="dark"] { --bus: #fbbf24; --bus-soft: #2a2210; --ferry: #60a5fa; --ferry-soft: #122038; --none: #4b5560; }
+.near { margin-top: 18px; }
+.near-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.near-head h3 { margin: 0; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
+.near-key { display: flex; gap: 12px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); }
+.near-key .k { display: inline-flex; align-items: center; gap: 6px; }
+.near-key i { width: 20px; height: 0; display: inline-block; border-top: 3px solid var(--accent); }
+.near-key .bus i { border-top: 3px dashed var(--bus); } .near-key .ferry i { border-top: 3px dotted var(--ferry); } .near-key .none i { border-top: 2px dotted var(--none); }
+.near-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr); gap: 22px; align-items: start; }
+.compass { width: 100%; height: auto; display: block; }
+.compass .ring { fill: none; stroke: var(--line); stroke-width: 1; }
+.compass .ringlabel { fill: var(--ink-3); font: 500 13px var(--mono); }
+.compass .cardinal { fill: var(--ink-3); font-size: 16px; font-weight: 700; letter-spacing: .08em; } .compass .cardinal.n { fill: var(--accent); }
+.spoke { stroke-linecap: round; transition: opacity .15s; }
+.spoke.rail { stroke: var(--accent); stroke-width: 4; } .spoke.bus { stroke: var(--bus); stroke-width: 3.5; stroke-dasharray: 9 7; }
+.spoke.ferry { stroke: var(--ferry); stroke-width: 3.5; stroke-dasharray: 2 7; } .spoke.none, .spoke.walk { stroke: var(--none); stroke-width: 2; stroke-dasharray: 2 6; }
+.spoke.walk { stroke-dasharray: none; }
+.node { cursor: pointer; outline: none; } .node .leader { fill: none; stroke: var(--line); stroke-width: 1.5; }
+.node .dot { stroke: var(--card); stroke-width: 3; fill: var(--none); } .node.rail .dot { fill: var(--accent); } .node.bus .dot { fill: var(--bus); } .node.ferry .dot { fill: var(--ferry); }
+.node .pill { fill: var(--card); stroke: var(--line); } .node text { fill: var(--ink); font-size: 17px; font-weight: 600; } .node text.t2 { fill: var(--ink-3); font-weight: 500; font-size: 14px; }
+.node.sel .pill, .node:focus-visible .pill { stroke: var(--accent); stroke-width: 2; }
+.compass.dim .spoke:not(.sel), .compass.dim .node:not(.sel) { opacity: .35; }
+.centre circle { fill: var(--accent); } .centre .halo { fill: none; stroke: var(--accent); stroke-opacity: .35; stroke-width: 2; }
+.centre text { fill: var(--ink); font-weight: 700; font-size: 19px; }
+.nlist { list-style: none; margin: 0; padding: 0; }
+.nrow { border-top: 1px solid var(--line); } .nrow:first-child { border-top: 0; }
+.nrow > button { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 12px; align-items: center; width: 100%; background: none; border: 0; padding: 12px 6px; cursor: pointer; text-align: left; border-radius: 12px; }
+.nrow > button:hover { background: var(--bg-2); }
+.narrow { width: 38px; height: 38px; border-radius: 50%; background: var(--bg-2); display: grid; place-items: center; }
+.narrow svg { width: 20px; height: 20px; fill: none; stroke: var(--accent); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.nmain { display: flex; flex-direction: column; min-width: 0; } .nname { font-weight: 700; } .nwhere { color: var(--ink-3); font-size: 13px; }
+.nright { display: flex; align-items: center; gap: 8px; } .nchev { color: var(--ink-3); transition: transform .15s; } .nrow.open .nchev { transform: rotate(90deg); }
+.mchip { display: inline-block; font-weight: 700; font-size: 13px; padding: 3px 10px; border-radius: 20px; white-space: nowrap; background: var(--accent-soft); color: var(--accent); }
+.mchip.bus { background: var(--bus-soft); color: var(--bus); } .mchip.ferry { background: var(--ferry-soft); color: var(--ferry); }
+.mchip.none, .mchip.walk { background: var(--bg-2); color: var(--ink-3); font-weight: 600; }
+.nbranch { display: none; margin: 0 0 14px 52px; padding: 14px 16px; border-left: 3px solid var(--line); background: var(--bg-2); border-radius: 0 12px 12px 0; }
+.nrow.open .nbranch { display: block; }
+.route { list-style: none; margin: 0; padding: 0; }
+.route li { position: relative; padding: 0 0 18px 28px; } .route li:last-child { padding-bottom: 0; }
+.route li::before { content: ""; position: absolute; left: 6px; top: 5px; width: 11px; height: 11px; border-radius: 50%; background: var(--card); border: 3px solid var(--accent); }
+.route li:not(:last-child)::after { content: ""; position: absolute; left: 11px; top: 19px; bottom: 1px; width: 3px; background: var(--accent); border-radius: 2px; }
+.route.bus li::before { border-color: var(--bus); } .route.bus li:not(:last-child)::after { background: repeating-linear-gradient(var(--bus) 0 7px, transparent 7px 12px); }
+.route.ferry li::before { border-color: var(--ferry); } .route.ferry li:not(:last-child)::after { background: repeating-linear-gradient(var(--ferry) 0 3px, transparent 3px 8px); }
+.route .stop { font-weight: 600; } .route .rmeta, .nnote { color: var(--ink-3); font-size: 13px; } .nnote { margin: 0; }
+.nopen { display: inline-block; margin-top: 12px; font-size: 14px; font-weight: 600; text-decoration: none; }
+@media (max-width: 860px) { .near-grid { grid-template-columns: 1fr; } .compass { max-width: 560px; margin: 0 auto; } }
+@media (max-width: 520px) { .nbranch { margin-left: 8px; } .nrow > button { grid-template-columns: 36px minmax(0, 1fr); } .nright { grid-column: 2; } }

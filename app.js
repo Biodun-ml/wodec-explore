@@ -192,15 +192,8 @@
       secs.push(`<div class="panel sec"><h3>Also known as</h3><div class="chips">${c.alt.map(([n, lang, hist]) =>
         `<span class="chip">${esc(n)}${lang ? `<small>${esc(lang)}</small>` : ""}${hist ? "<small>formerly</small>" : ""}</span>`).join("")}</div></div>`);
     }
-    if (c.nb) {
-      // each nearby place, and the direct bus, tram, train or ferry from it to here (open timetables only)
-      const MODE = { rail: "Train", metro: "Metro", tram: "Tram", bus: "Bus", coach: "Coach", ferry: "Ferry", cable: "Cable car", funicular: "Funicular", other: "Public transport" };
-      const mins = (m) => (m < 5 ? "under 5 min" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`);
-      const how = (km, lk) => km < 1.5 ? "Short walk" : lk ? `<strong>${MODE[lk[0]] || lk[0]}</strong> · ${mins(lk[1])}` : `<span class="meta">No data found</span>`;
-      secs.push(`<div class="panel sec"><h3>Nearby</h3><ul class="list">${c.nb.map(([nid, n, t, km, lk]) =>
-        `<li><span><a class="go" data-id="${nid}" href="#/place/${nid}">${esc(n)}</a> <span class="meta">${km} km</span></span><span class="how">${how(km, lk)}</span></li>`).join("")}</ul>
-        <p class="note">How to get from each place to here: a direct bus, tram, train or ferry, and how long the ride takes.</p></div>`);
-    }
+    // nearby places: a compass map plus a route list (Biodun, 4 Dec: "Both: map plus list"), filled in by renderNearby below
+    const nearHTML = c.nb && c.nb.length ? `<section class="panel near" id="nearby" aria-label="Getting here from nearby places"></section>` : "";
     if (c.codes) {
       secs.push(`<div class="panel sec"><h3>Same place in other systems</h3><ul class="list">${c.codes.map(([s, code]) => {
         const href = codeLink(s, code);
@@ -229,6 +222,7 @@
         </div>
         <div class="map" id="map" role="img" aria-label="Map of ${esc(c.n)}"></div>
       </div>
+      ${nearHTML}
       <div class="sections">${secs.join("")}</div>`;
     result.scrollIntoView({ behavior: "smooth", block: "start" });
 
@@ -236,6 +230,83 @@
     $("#copy").addEventListener("click", (e) => copied(e.currentTarget, c.w, "Code copied"));
     $("#share").addEventListener("click", (e) => copied(e.currentTarget, location.href, "Link copied"));
     drawMap(c);
+    if (nearHTML) renderNearby(c, $("#nearby"));
+  }
+
+  // ------------------------------------------------------------ getting here from nearby places: compass + list, in sync
+  const NMODE = { rail: ["Train", "rail"], metro: ["Metro", "rail"], tram: ["Tram", "rail"], funicular: ["Funicular", "rail"], cable: ["Cable car", "rail"],
+                  bus: ["Bus", "bus"], coach: ["Coach", "bus"], ferry: ["Ferry", "ferry"], other: ["Public transport", "bus"] };
+  const DIRS = ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"];
+  const bearing = (a, b) => { const r = Math.PI / 180, y = Math.sin((b.lo - a.lo) * r) * Math.cos(b.la * r),
+    x = Math.cos(a.la * r) * Math.sin(b.la * r) - Math.sin(a.la * r) * Math.cos(b.la * r) * Math.cos((b.lo - a.lo) * r);
+    return (Math.atan2(y, x) / r + 360) % 360; };
+  const minsTxt = (m) => (m < 5 ? "under 5 min" : m < 60 ? `${Math.round(m)} min` : `${Math.floor(m / 60)} h ${String(Math.round(m % 60)).padStart(2, "0")} min`);
+  async function renderNearby(c, el) {
+    const items = (await Promise.all(c.nb.map(async ([id, n, t, km, lk]) => {
+      const o = await card(id);
+      if (!o) return null;
+      const deg = bearing(c, o), m = lk && NMODE[lk[0]];
+      return { id, n, t, km, deg, dir: DIRS[Math.round(deg / 45) % 8], walk: km < 1.5, mode: lk ? lk[0] : null, label: m ? m[0] : null, cls: km < 1.5 ? "walk" : m ? m[1] : "none",
+               min: lk ? lk[1] : null, from: lk && lk[2], to: lk && lk[3], cc: o.cc, abroad: o.cc && o.cc !== c.cc ? o.c : null };
+    }))).filter(Boolean);
+    if (!el.isConnected || !items.length) return;
+    const chip = (p) => p.walk ? `<span class="mchip walk">Short walk</span>` : p.label ? `<span class="mchip ${p.cls}">${p.label} · ${minsTxt(p.min)}</span>`
+      : `<span class="mchip none">No direct bus or train</span>`;
+    const branch = (p) => p.walk ? `<p class="nnote">${esc(p.n)} is ${p.km} km away: close enough to walk.</p>`
+      : p.label ? `<ol class="route ${p.cls}"><li><div class="stop">${esc(p.from || p.n)}</div><div class="rmeta">Leave from ${esc(p.n)}</div></li>
+          <li><div class="stop">${esc(p.to || c.n)}</div><div class="rmeta">Arrive in ${esc(c.n)} · ${minsTxt(p.min)}, direct</div></li></ol>`
+      : `<p class="nnote">The open timetables we use show no direct bus, tram, train or ferry between ${esc(p.n)} and ${esc(c.n)}.</p>`;
+    // the compass: the searched place in the middle, north up, each place on a line in its true direction, line length = distance
+    const C = 300, CX = 390, R = 220, KMAX = Math.max(10, Math.ceil(Math.max(...items.map((p) => p.km)) / 5) * 5), sc = (km) => (km / KMAX) * R;
+    let g = "";
+    [1, 2, 3, 4].map((q) => (KMAX * q) / 4).forEach((k) => { g += `<circle class="ring" cx="${CX}" cy="${C}" r="${sc(k)}"/><text class="ringlabel" x="${CX + 4}" y="${C + sc(k) - 5}">${Math.round(k * 10) / 10} km</text>`; });
+    [["N", 0], ["E", 90], ["S", 180], ["W", 270]].forEach(([l, d]) => { const r = R + 22, a = (d - 90) * Math.PI / 180;
+      g += `<text class="cardinal ${l === "N" ? "n" : ""}" x="${CX + r * Math.cos(a)}" y="${C + r * Math.sin(a) + 6}" text-anchor="middle">${l}</text>`; });
+    items.forEach((p, i) => { const a = (p.deg - 90) * Math.PI / 180; p.x = CX + sc(p.km) * Math.cos(a); p.y = C + sc(p.km) * Math.sin(a);
+      g += `<line class="spoke ${p.cls}" data-i="${i}" x1="${CX}" y1="${C}" x2="${p.x}" y2="${p.y}"/>`; });
+    const W = 196, H = 56, GAP = 10;     // labels in two columns so places in the same direction never overlap
+    [["L", items.filter((p) => p.x < CX)], ["R", items.filter((p) => p.x >= CX)]].forEach(([side, ps]) => {
+      ps.sort((a, b) => a.y - b.y); let last = -1e9;
+      ps.forEach((p) => { p.ly = Math.max(p.y - H / 2, last + GAP); last = p.ly + H; });
+      const over = last - 592; if (over > 0) ps.forEach((p) => (p.ly -= over));
+      const under = 8 - Math.min(...ps.map((p) => p.ly)); if (under > 0) ps.forEach((p) => (p.ly += under));
+      ps.forEach((p) => { p.lx = side === "L" ? 6 : 780 - 6 - W; p.side = side; });
+    });
+    items.forEach((p, i) => { const ax = p.side === "L" ? p.lx + W : p.lx, ay = p.ly + H / 2, mx = p.side === "L" ? ax + 16 : ax - 16;
+      g += `<g class="node ${p.cls}" data-i="${i}" tabindex="0" role="button" aria-label="${esc(p.n)}, ${p.km} km ${p.dir}${p.label ? ", " + p.label + " " + minsTxt(p.min) : ""}">
+        <polyline class="leader" points="${p.x},${p.y} ${mx},${ay} ${ax},${ay}"/><circle class="dot" cx="${p.x}" cy="${p.y}" r="8"/>
+        <rect class="pill" x="${p.lx}" y="${p.ly}" width="${W}" height="${H}" rx="12"/>
+        <text x="${p.lx + 14}" y="${p.ly + 24}">${esc(p.n.length > 18 ? p.n.slice(0, 17) + "…" : p.n)}</text>
+        <text class="t2" x="${p.lx + 14}" y="${p.ly + 44}">${p.walk ? "short walk" : p.label ? p.label + " · " + minsTxt(p.min) : "no direct link"} · ${p.km} km</text></g>`; });
+    g += `<g class="centre"><circle cx="${CX}" cy="${C}" r="11"/><circle cx="${CX}" cy="${C}" r="18" class="halo"/><text x="${CX}" y="${C + 38}" text-anchor="middle">${esc(c.n)}</text></g>`;
+    const arrow = (deg) => `<svg viewBox="0 0 24 24" style="transform:rotate(${deg}deg)" aria-hidden="true"><path d="M12 20V4M6 10l6-6 6 6"/></svg>`;
+    const any = items.some((p) => p.label);
+    el.innerHTML = `
+      <div class="near-head"><h3>Getting here from nearby places</h3>
+        <div class="near-key"><span class="k rail"><i></i>Train</span><span class="k bus"><i></i>Bus</span><span class="k ferry"><i></i>Ferry</span><span class="k none"><i></i>No direct link</span></div></div>
+      <div class="near-grid">
+        <svg class="compass" viewBox="0 0 780 600" role="img" aria-label="The places around ${esc(c.n)} by direction and distance">${g}</svg>
+        <ul class="nlist">${items.map((p, i) => `
+          <li class="nrow" data-i="${i}"><button type="button" aria-expanded="false">
+            <span class="narrow">${arrow(p.deg)}</span>
+            <span class="nmain"><span class="nname">${esc(p.n)}</span><span class="nwhere">${p.km} km ${p.dir}${p.abroad ? " · " + esc(p.abroad) : ""}</span></span>
+            <span class="nright">${chip(p)}<span class="nchev" aria-hidden="true">›</span></span></button>
+            <div class="nbranch">${branch(p)}<a class="nopen" href="#/place/${p.id}">Open ${esc(p.n)} →</a></div></li>`).join("")}</ul>
+      </div>
+      <p class="note">Arrows and lines point from ${esc(c.n)} towards each place; distances in a straight line. ${any ? "Trips are direct (no changes), from open public timetables." : "The open timetables we use show no direct trips here; we hold them for some countries only."}</p>`;
+    const svgEl = el.querySelector(".compass");
+    function pick(i, scroll) {
+      svgEl.classList.add("dim");
+      svgEl.querySelectorAll("[data-i]").forEach((x) => x.classList.toggle("sel", +x.dataset.i === i));
+      el.querySelectorAll(".nrow").forEach((r) => { const on = +r.dataset.i === i; r.classList.toggle("open", on); r.querySelector("button").setAttribute("aria-expanded", on); });
+      if (scroll) el.querySelector(`.nrow[data-i="${i}"]`).scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+    svgEl.addEventListener("click", (e) => { const n = e.target.closest("[data-i]"); if (n) pick(+n.dataset.i, true); });
+    svgEl.addEventListener("keydown", (e) => { const n = e.target.closest(".node"); if (n && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pick(+n.dataset.i, true); } });
+    el.querySelector(".nlist").addEventListener("click", (e) => { const b = e.target.closest(".nrow > button"); if (!b) return;
+      const r = b.parentElement; if (r.classList.contains("open")) { r.classList.remove("open"); b.setAttribute("aria-expanded", false); svgEl.classList.remove("dim"); svgEl.querySelectorAll(".sel").forEach((x) => x.classList.remove("sel")); } else pick(+r.dataset.i, false); });
+    const first = items.findIndex((p) => p.label);
+    if (first >= 0) pick(first, false);
   }
 
   // where it sits: the hierarchy as a ladder, each rung one step further in; the country and state open their own views
