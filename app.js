@@ -122,9 +122,12 @@
   function go(hash) { if (location.hash === hash) route(); else location.hash = hash; }
   window.addEventListener("hashchange", route);
   async function route() {
-    const m = location.hash.match(/^#\/(place|zip|code)\/([^/]+)$/);
+    const st = location.hash.match(/^#\/state\/([A-Z]{2})\/(.+)$/);
+    if (st) { page.classList.add("has-result"); return showState(st[1], decodeURIComponent(st[2])); }
+    const m = location.hash.match(/^#\/(place|zip|code|country)\/([^/]+)$/);
     if (!m) { page.classList.remove("has-result"); result.hidden = true; return; }
     page.classList.add("has-result");
+    if (m[1] === "country") return showCountry(m[2]);
     if (m[1] === "place") return showPlace(+m[2]);
     if (m[1] === "zip") return showZip(decodeURIComponent(m[2]));
     const c = await findCode(decodeURIComponent(m[2]));
@@ -172,27 +175,31 @@
       secs.push(`<div class="panel sec"><h3>ZIP code</h3><div class="chips"><span class="chip go mono main" data-zip="${esc(c.zp)}">${esc(c.zp)}</span></div><p class="note">The ZIP code area this place's point lies in.</p></div>`);
     }
     if (c.air || c.go) {
+      // one plain line each: what, which one, how far; "No data found" when the open data has none
       const rows = [], air = c.air || {}, g = c.go || {};
       const apChip = (iata) => `<span class="chip go mono" data-code="${esc(iata)}">${esc(iata)}</span>`;
-      if (air.group) rows.push(`<li><span>${apChip(air.group[0])} all ${esc(c.n)} airports</span><span class="meta">${esc(air.group[1])}</span></li>`);
-      (air.serves || []).forEach(([iata, icao, name, km]) => rows.push(`<li><span>${apChip(iata)} ${esc(name)}</span><span class="meta">${km} km</span></li>`));
-      if (g.ap && !(air.serves || []).some((s) => s[0] === g.ap[0])) rows.push(`<li><span>${apChip(g.ap[0])} ${esc(g.ap[1])}${g.ap[3] ? ` <small class="sub">in ${esc(g.ap[3])}</small>` : ""}</span><span class="meta">nearest with flights · ${dist(g.ap[2])}</span></li>`);
-      if (g.own) rows.push(`<li><span><span class="chip mono">${esc(g.own[0])}</span> ${esc(g.own[1])}</span><span class="meta">nearest in ${esc(c.c)}${g.own[3] ? "" : ", no scheduled flights"} · ${dist(g.own[2])}</span></li>`);
-      if (g.rail) rows.push(`<li><span>${esc(g.rail[0])}<small class="sub">nearest train or metro station</small></span><span class="meta">${dist(g.rail[1])}</span></li>`);
-      if (g.stop) {
-        const [nm, km, fi, n1] = g.stop, pub = (transit[fi] || [])[0];
-        rows.push(`<li><span>${n1 ? `${fmt(n1)} bus, tram or train stop${n1 > 1 ? "s" : ""} within 1 km` : esc(nm)}<small class="sub">${n1 ? `nearest: ${esc(nm)}` : "nearest bus, tram or train stop"}${pub ? ` · timetable from ${esc(pub)}` : ""}</small></span><span class="meta">${dist(km)}</span></li>`);
-      }
-      if (rows.length) secs.push(`<div class="panel sec"><h3>Getting there</h3><ul class="list">${rows.join("")}</ul>
-        <p class="note">Straight-line distances from the place's point. Stations from GeoNames, which does not list every station. ${g.stop ? "" : "No bus, tram or train stops here in the open timetables we use; we hold those for some countries only. "}Sources under “Sources and credits” below.</p></div>`);
+      const row = (k, v) => rows.push(`<li><span class="k">${k}</span><span>${v}</span></li>`);
+      const none = `<span class="meta">No data found</span>`;
+      if (air.group) row("Airports", `${apChip(air.group[0])} <span class="meta">${esc(air.group[1])}</span>`);
+      (air.serves || []).forEach(([iata, icao, name, km]) => row("Airport", `${apChip(iata)} ${esc(name)} <span class="meta">· ${km} km</span>`));
+      if (g.ap && !(air.serves || []).some((s) => s[0] === g.ap[0])) row("Airport", `${apChip(g.ap[0])} ${esc(g.ap[1])} <span class="meta">· ${dist(g.ap[2])}${g.ap[3] ? ` · in ${esc(g.ap[3])}` : ""}</span>`);
+      if (g.own) row(`Airport in ${esc(c.c)}`, `<span class="chip mono">${esc(g.own[0])}</span> ${esc(g.own[1])} <span class="meta">· ${dist(g.own[2])}${g.own[3] ? "" : " · no flights now"}</span>`);
+      row("Train station", g.rail ? `${esc(g.rail[0])} <span class="meta">· ${dist(g.rail[1])}</span>` : none);
+      row("Bus and tram stops", g.stop && g.stop[3] ? `${fmt(g.stop[3])} within a short walk` : g.stop ? `${esc(g.stop[0])} <span class="meta">· ${dist(g.stop[1])}</span>` : none);
+      secs.push(`<div class="panel sec"><h3>Getting there</h3><ul class="list kv">${rows.join("")}</ul><p class="note">Distances in a straight line.</p></div>`);
     }
     if (c.alt) {
       secs.push(`<div class="panel sec"><h3>Also known as</h3><div class="chips">${c.alt.map(([n, lang, hist]) =>
         `<span class="chip">${esc(n)}${lang ? `<small>${esc(lang)}</small>` : ""}${hist ? "<small>formerly</small>" : ""}</span>`).join("")}</div></div>`);
     }
     if (c.nb) {
-      secs.push(`<div class="panel sec"><h3>Nearby</h3><ul class="list">${c.nb.map(([nid, n, t, km]) =>
-        `<li><a class="go" data-id="${nid}" href="#/place/${nid}">${esc(n)}</a><span class="meta">${esc(t)} · ${km} km</span></li>`).join("")}</ul></div>`);
+      // each nearby place, and the direct bus, tram, train or ferry from it to here (open timetables only)
+      const MODE = { rail: "Train", metro: "Metro", tram: "Tram", bus: "Bus", coach: "Coach", ferry: "Ferry", cable: "Cable car", funicular: "Funicular", other: "Public transport" };
+      const mins = (m) => (m < 5 ? "under 5 min" : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")} min`);
+      const how = (km, lk) => km < 1.5 ? "Short walk" : lk ? `<strong>${MODE[lk[0]] || lk[0]}</strong> · ${mins(lk[1])}` : `<span class="meta">No data found</span>`;
+      secs.push(`<div class="panel sec"><h3>Nearby</h3><ul class="list">${c.nb.map(([nid, n, t, km, lk]) =>
+        `<li><span><a class="go" data-id="${nid}" href="#/place/${nid}">${esc(n)}</a> <span class="meta">${km} km</span></span><span class="how">${how(km, lk)}</span></li>`).join("")}</ul>
+        <p class="note">How to get from each place to here: a direct bus, tram, train or ferry, and how long the ride takes.</p></div>`);
     }
     if (c.codes) {
       secs.push(`<div class="panel sec"><h3>Same place in other systems</h3><ul class="list">${c.codes.map(([s, code]) => {
@@ -211,6 +218,8 @@
         </div>
         ${anatomy(c)}
         ${c.d ? `<p class="desc">${esc(c.d)}</p>` : ""}
+        ${ladder([["Continent", c.ct], ["Region", c.rg], ["Country", c.c, `#/country/${c.cc}`, c.cc], ["State", c.s, c.s ? `#/state/${c.cc}/${encodeURIComponent(c.s)}` : null],
+                  ["County or district", c.co], [WHERE_TYPE[c.t] || c.t, c.n, null, null, true]])}
       </div>
       <div class="grid">
         <div class="panel">
@@ -227,6 +236,53 @@
     $("#copy").addEventListener("click", (e) => copied(e.currentTarget, c.w, "Code copied"));
     $("#share").addEventListener("click", (e) => copied(e.currentTarget, location.href, "Link copied"));
     drawMap(c);
+  }
+
+  // where it sits: the hierarchy as a ladder, each rung one step further in; the country and state open their own views
+  function ladder(levels) {
+    const rows = levels.filter((l) => l[1]);
+    return `<div class="ladder"><h3>Where it sits</h3><ol>${[["", "Earth"]].concat(rows).map(([kind, val, href, cc, here], i) => `
+      <li class="${here ? "here" : ""}" style="--i:${i}"><span class="rung">${i ? "" : "◉"}</span>
+        ${href ? `<a href="${href}">${cc ? flag(cc) + " " : ""}${esc(val)}</a>` : `<span class="nm">${esc(val)}</span>`}
+        ${kind ? (() => { const said = kind.toLowerCase().split(" ").includes(String(val).toLowerCase().split(" ").pop()) && String(val).includes(" ");
+          return `<span class="kind">${said ? "" : esc(kind)}${here ? `${said ? "" : " · "}you are here` : ""}</span>`; })() : ""}</li>`).join("")}</ol></div>`;
+  }
+  const placeRow = ([id, n, t, pop, st]) => `<li><a class="go" href="#/place/${id}">${esc(n)}</a><span class="meta">${esc(t)}${pop ? ` · ${fmt(pop)} people` : ""}${st ? ` · ${esc(st)}` : ""}</span></li>`;
+  async function showCountry(cc) {
+    const h = await getJSON(`data/h/${cc}.json`);
+    if (!h) { result.hidden = false; result.innerHTML = `<div class="panel">No country ${esc(cc)} in this demo.</div>`; return; }
+    document.title = `${h.n} · WODEC Explorer`;
+    result.hidden = false;
+    result.innerHTML = `
+      <div class="panel ident">
+        <div class="kicker"><span class="badge">Country</span>${h.cap ? `<span class="badge cap">capital: ${esc(h.cap[1])}</span>` : ""}</div>
+        <h2 class="place">${flag(cc)} ${esc(h.n)}</h2>
+        <p class="where">${fmt(h.count)} places in this demo, in ${h.states.length} states and regions. Every WODEC code here ends in <strong class="mono">${esc(cc)}</strong>.</p>
+        ${ladder([["Continent", h.ct], ["Region", h.rg], ["Country", h.n, null, null, true]])}
+      </div>
+      <div class="sections">
+        <div class="panel sec"><h3>States and regions</h3><ul class="list">${h.states.map(([st, n]) =>
+          `<li><a class="go" href="#/state/${cc}/${encodeURIComponent(st)}">${esc(st)}</a><span class="meta">${fmt(n)} places</span></li>`).join("")}</ul></div>
+        <div class="panel sec"><h3>Best-known places</h3><ul class="list">${h.top.map(placeRow).join("")}</ul></div>
+      </div>`;
+    result.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+  async function showState(cc, st) {
+    const h = await getJSON(`data/h/${cc}.json`);
+    const row = h && h.states.find((x) => x[0] === st);
+    if (!row) { result.hidden = false; result.innerHTML = `<div class="panel">No state ${esc(st)} in this demo.</div>`; return; }
+    const [, n, capId, top] = row;
+    document.title = `${st}, ${h.n} · WODEC Explorer`;
+    result.hidden = false;
+    result.innerHTML = `
+      <div class="panel ident">
+        <div class="kicker"><span class="badge">State or region</span></div>
+        <h2 class="place">${esc(st)}</h2>
+        <p class="where">${fmt(n)} places in this demo${capId ? `; its capital is <a href="#/place/${capId}">${esc((top.find((t) => t[0] === capId) || [, "open it"])[1])}</a>` : ""}.</p>
+        ${ladder([["Continent", h.ct], ["Region", h.rg], ["Country", h.n, `#/country/${cc}`, cc], ["State", st, null, null, true]])}
+      </div>
+      <div class="sections"><div class="panel sec"><h3>Best-known places in ${esc(st)}</h3><ul class="list">${top.map((t) => placeRow([...t, ""])).join("")}</ul></div></div>`;
+    result.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   // the code explains itself: a brace under each part, stepping down from place to state to country

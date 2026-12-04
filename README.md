@@ -15,4 +15,5 @@ Built by `tools/wodec_public_demo_export.py` in the Trameter_creators repository
 - GeoNames (CC BY 4.0): train and metro stations
 - Public transport timetables (GTFS), found through the Mobility Database: only feeds under a standard open licence
   (CC BY, CC0, Etalab 2.0, OGL v3, ODC-BY); every publisher and its licence is listed in `data/meta.json` and on the page
+  Travel times between nearby places are measured by Trameter from those same timetables (direct trips only).
 - Map tiles © OpenStreetMap contributors

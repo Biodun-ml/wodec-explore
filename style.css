@@ -147,6 +147,10 @@ h2.place { font-size: clamp(30px, 4.4vw, 44px); line-height: 1.08; letter-spacin
 
 /* getting there */
 .list .sub { display: block; color: var(--ink-3); font-size: 12.5px; font-weight: 400; margin-top: 2px; }
+.list.kv li { align-items: baseline; }
+.list.kv .k { color: var(--ink-3); font-size: 13px; white-space: nowrap; }
+.list.kv li > span:last-child { text-align: right; }
+.list .how { text-align: right; font-size: 14px; white-space: nowrap; }
 
 @media (max-width: 860px) {
   .grid { grid-template-columns: 1fr; }
@@ -194,3 +198,21 @@ h2.place { font-size: clamp(30px, 4.4vw, 44px); line-height: 1.08; letter-spacin
   .seg3 .tag { left: auto; right: -6px; transform: none; }
   .seg1 .tag { left: -6px; transform: none; }
 }
+
+/* where it sits: the hierarchy ladder (3 Dec) */
+.ladder { margin: 26px auto 0; max-width: 560px; border-top: 1px solid var(--line); padding-top: 20px; }
+.ladder h3 { margin: 0 0 12px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
+.ladder ol { list-style: none; margin: 0; padding: 0; }
+.ladder li { position: relative; display: flex; align-items: baseline; gap: 10px; padding: 5px 0 5px calc(var(--i) * 22px + 18px); }
+.ladder li::before { content: ""; position: absolute; left: calc((var(--i) - 1) * 22px + 6px); top: -6px; width: 14px; height: 20px;
+  border-left: 2px solid var(--line); border-bottom: 2px solid var(--line); border-bottom-left-radius: 8px; }
+.ladder li:first-child::before { display: none; }
+.ladder .rung { position: absolute; left: calc(var(--i) * 22px); top: 7px; color: var(--accent); font-size: 13px; }
+.ladder a { font-weight: 600; text-decoration: none; }
+.ladder a:hover { text-decoration: underline; }
+.ladder .nm { font-weight: 600; }
+.ladder .kind { color: var(--ink-3); font-size: 13px; }
+.ladder li.here .nm { color: var(--accent); }
+.ladder li.here::before { border-color: var(--accent); }
+.mono { font-family: var(--mono); }
+@media (max-width: 520px) { .ladder li { padding-left: calc(var(--i) * 14px + 16px); } .ladder li::before { left: calc((var(--i) - 1) * 14px + 4px); width: 10px; } .ladder .rung { left: calc(var(--i) * 14px); } }
