@@ -6,7 +6,8 @@
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const fold = (s) => (s || "").normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
   // the shard of a folded key: its first two characters, one outside a-z/0-9 written as x + its code point in hex (as the export)
-  const key2 = (k) => [...(k + "__")].slice(0, 2).map((ch) => (/[a-z0-9_]/.test(ch) ? ch : "x" + ch.codePointAt(0).toString(16))).join("");
+  const keyN = (k, n) => [...(k + "___")].slice(0, n).map((ch) => (/[a-z0-9_]/.test(ch) ? ch : "x" + ch.codePointAt(0).toString(16))).join("");
+  const key3 = (k) => keyN(k, 3);
   const fmt = (n) => Number(n).toLocaleString("en-US");
   const dist = (k) => (k < 1 ? `${Math.max(10, Math.round(k * 100) * 10)} m` : `${k < 10 ? k.toFixed(1) : Math.round(k)} km`);
   // a country-code badge (flag emoji do not show on Windows)
@@ -53,18 +54,32 @@
   const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 
   // ------------------------------------------------------------ search
+  // search files are split by size (as the export): q/_split.json lists the prefixes that were split one letter further;
+  // the query reads the file of its longest prefix that was not split (a split prefix's own file holds its 40 best-known
+  // places, for a query that ends exactly there). Letters outside a-z/0-9 are written x + hex + "-" in file names.
+  const enc = (chars) => chars.map((ch) => (/[a-z0-9]/.test(ch) ? ch : "x" + ch.codePointAt(0).toString(16) + "-")).join("");
+  // Windows cannot hold con.json, aux.json, nul.json...: such file names carry a "-" (as the export)
+  const RESERVED = new Set(["con", "prn", "aux", "nul", ...[1, 2, 3, 4, 5, 6, 7, 8, 9].flatMap((i) => ["com" + i, "lpt" + i])]);
+  const safe = (stem) => (RESERVED.has(stem) ? stem + "-" : stem);
+  let splitSet = null;
+  const splits = () => splitSet || (splitSet = getJSON("data/q/_split.json").then((a) => new Set(a || [])));
   async function findNames(k) {
-    const rows = await getJSON(`data/s/${key2(k)}.json`);
+    if (k.length < 2) return [];
+    const cs = [...k], sp = await splits();
+    let j = 1;
+    while (j < cs.length && sp.has(enc(cs.slice(0, j)))) j++;
+    const rows = await getJSON(`data/q/${safe(enc(cs.slice(0, j)))}.json`);
     if (!rows) return [];
     let lo = 0, hi = rows.length;
     while (lo < hi) { const mid = (lo + hi) >> 1; if (rows[mid][0] < k) lo = mid + 1; else hi = mid; }
     const seen = new Map();
-    for (let i = lo; i < rows.length && rows[i][0].startsWith(k) && seen.size < 300; i++) {
-      const [key, id] = rows[i];
-      const prev = seen.get(id);
-      if (!prev || key.length < prev.length) seen.set(id, key);
+    for (let i = lo; i < rows.length && seen.size < 300; i++) {
+      const r = rows[i];
+      if (!r[0].startsWith(k)) break;
+      const prev = seen.get(r[1]);
+      if (!prev || r[0].length < prev[0].length) seen.set(r[1], r);
     }
-    const out = await Promise.all([...seen].map(async ([id, key]) => ({ id, key, lab: await label(id) })));
+    const out = [...seen.values()].map((r) => ({ id: r[1], key: r[0], lab: r.slice(2) }));
     // the place's own name before its other names, then the better known, then the bigger
     out.forEach((o) => { if (o.lab) { const own = fold(o.lab[0]); o.score = own === k ? 0 : own.startsWith(k) ? 1 : o.key === k ? 2 : 3; } });
     return out.filter((o) => o.lab).sort((a, b) =>
@@ -72,8 +87,8 @@
   }
   async function findCode(raw) {
     const code = raw.trim().toUpperCase();
-    if (!/^[A-Z0-9]{3,8}$/.test(code)) return null;
-    const obj = await getJSON(`data/k/${key2(fold(code))}.json`);
+    if (!/^[A-Z0-9]{3,4}$|^[A-Z0-9]{8}$/.test(code)) return null;   // airport codes have 3 or 4 characters, WODEC codes 8
+    const obj = await getJSON(`data/c/${safe(key3(fold(code)))}.json`);
     const id = obj && obj[code];
     return id ? { id, code, lab: await label(id) } : null;
   }
@@ -131,17 +146,19 @@
     const raw = q.value.trim(), k = fold(raw), my = ++seq;
     if (k.length < 2) { close(); return; }
     const out = [];
-    const smart = /\s/.test(raw) ? await understand(raw) : null;
+    // everything this text could be is looked up at the same time, not one after another
+    const [smart, z, code, found] = await Promise.all([
+      /\s/.test(raw) ? understand(raw) : null,
+      /^\d{5}$/.test(raw) ? getJSON(`data/z/${raw.slice(0, 3)}.json`) : null,
+      findCode(raw),
+      /^\d+$/.test(raw) ? [] : findNames(k)]);
+    if (my !== seq) return;
     if (smart) out.push(smart);
-    if (/^\d{5}$/.test(raw)) {
-      const z = await getJSON(`data/z/${raw.slice(0, 3)}.json`);
-      if (z && z[raw]) out.push({ kind: "zip", zip: raw, n: z[raw].length });
-    }
-    const code = await findCode(raw);
+    if (z && z[raw]) out.push({ kind: "zip", zip: raw, n: z[raw].length });
     if (code && code.lab) out.push({ kind: "code", ...code });
     let hint = false;
     if (!/^\d+$/.test(raw)) {
-      let names = await findNames(k);
+      let names = found;
       if (!names.length && !out.length) { names = await didYouMean(k); hint = names.length > 0; }
       names.slice(0, 8).forEach((o) => { if (!out.some((x) => x.id === o.id)) out.push({ kind: "place", ...o, hint }); });
     }
@@ -187,7 +204,7 @@
   function endPick() { pickFor = null; q.placeholder = "Enter a location"; note.textContent = ""; }
 
   let timer;
-  q.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(suggest, 120); });
+  q.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(suggest, 70); });
   q.addEventListener("focus", () => { if (q.value.trim().length >= 2) suggest(); });
   q.addEventListener("keydown", (e) => {
     if (e.key === "ArrowDown" && items.length) { active = (active + 1) % items.length; mark(); e.preventDefault(); }
