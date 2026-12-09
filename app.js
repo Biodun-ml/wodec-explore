@@ -392,7 +392,7 @@
       if (air.group) row("Airports", `${apChip(air.group[0])} <span class="meta">${esc(air.group[1])}</span>`);
       (air.serves || []).forEach(([iata, icao, name, km]) => row("Airport", `${apChip(iata)} ${esc(name)} <span class="meta">· ${km} km</span>`));
       if (g.ap && !(air.serves || []).some((s) => s[0] === g.ap[0])) row("Airport", `${apChip(g.ap[0])} ${esc(g.ap[1])} <span class="meta">· ${dist(g.ap[2])}${g.ap[3] ? ` · in ${esc(g.ap[3])}` : ""}</span>`);
-      if (g.own) row(`Airport in ${esc(c.c)}`, `<span class="chip mono">${esc(g.own[0])}</span> ${esc(g.own[1])} <span class="meta">· ${dist(g.own[2])}${g.own[3] ? "" : " · no flights now"}</span>`);
+      if (g.own) row(`Airport in ${esc(c.c)}`, `<span class="chip mono">${esc(g.own[0])}</span> ${esc(g.own[1])} <span class="meta">· ${dist(g.own[2])}</span>`);
       row("Train station", g.rail ? `${esc(g.rail[0])} <span class="meta">· ${dist(g.rail[1])}</span>` : none);
       row("Bus and tram stops", g.stop && g.stop[3] ? `${fmt(g.stop[3])} within a short walk` : g.stop ? `${esc(g.stop[0])} <span class="meta">· ${dist(g.stop[1])}</span>` : none);
       secs.push(`<div class="panel sec"><h3>Getting there</h3><ul class="list kv">${rows.join("")}</ul><p class="note">Distances in a straight line.</p></div>`);
