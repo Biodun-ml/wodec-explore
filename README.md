@@ -3,7 +3,7 @@
 A demo of WODEC, Trameter's place codes: type a location and explore it.
 
 A static page with no server: the data is in `data/` as small JSON files, fetched as you type. It holds the
-best-known places worldwide (levels 1 and 2 of the destination list, about 151,000 places).
+best-known places worldwide (levels 1 and 2 of the destination list, about 147,000 places).
 
 Built by `tools/wodec_public_demo_export.py` in the Trameter_creators repository.
 
